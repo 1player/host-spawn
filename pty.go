@@ -105,17 +105,10 @@ func (p *pty) makeStdinRaw() error {
 	// per-architecture values from x/sys/unix.
 	stdinTermios, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS)
 
-	// We might get ENOTTY if stdin is redirected
+	// Any error means stdin is not a terminal (e.g. it is redirected or
+	// closed), so there is nothing to make raw.
 	if err != nil {
-		if errno, ok := err.(unix.Errno); ok {
-			if errno == unix.ENOTTY {
-				return nil
-			} else {
-				return err
-			}
-		} else {
-			return err
-		}
+		return nil
 	}
 
 	p.previousStdinTermios = *stdinTermios
