@@ -84,11 +84,11 @@ func (c *Command) SpawnAndWait() (int, error) {
 		if err != nil {
 			return 0, err
 		}
+		defer c.pty.Terminate()
 		err = c.pty.Start()
 		if err != nil {
 			return 0, err
 		}
-		defer c.pty.Terminate()
 
 		fds[0] = dbus.UnixFD(c.pty.Stdin().Fd())
 		fds[1] = dbus.UnixFD(c.pty.Stdout().Fd())

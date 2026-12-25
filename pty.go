@@ -101,28 +101,21 @@ func (p *pty) inheritWindowSize() error {
 }
 
 func (p *pty) makeStdinRaw() error {
-	var stdinTermios unix.Termios
+	// TCGETS/TCSETS differ between architectures (e.g. ppc64le), so use the
+	// per-architecture values from x/sys/unix.
+	stdinTermios, err := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS)
 
-	err := termios.Tcgetattr(os.Stdin.Fd(), &stdinTermios)
-
-	// We might get ENOTTY if stdin is redirected
+	// Any error means stdin is not a terminal (e.g. it is redirected or
+	// closed), so there is nothing to make raw.
 	if err != nil {
-		if errno, ok := err.(unix.Errno); ok {
-			if errno == unix.ENOTTY {
-				return nil
-			} else {
-				return err
-			}
-		} else {
-			return err
-		}
+		return nil
 	}
 
-	p.previousStdinTermios = stdinTermios
+	p.previousStdinTermios = *stdinTermios
 	p.stdinIsatty = true
 
-	termios.Cfmakeraw(&stdinTermios)
-	if err := termios.Tcsetattr(os.Stdin.Fd(), termios.TCSANOW, &stdinTermios); err != nil {
+	termios.Cfmakeraw(stdinTermios)
+	if err := unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, stdinTermios); err != nil {
 		return err
 	}
 
@@ -131,7 +124,7 @@ func (p *pty) makeStdinRaw() error {
 
 func (p *pty) restoreStdin() {
 	if p.stdinIsatty {
-		_ = termios.Tcsetattr(os.Stdin.Fd(), termios.TCSANOW, &p.previousStdinTermios)
+		_ = unix.IoctlSetTermios(int(os.Stdin.Fd()), unix.TCSETS, &p.previousStdinTermios)
 	}
 }
 
